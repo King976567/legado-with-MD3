@@ -59,7 +59,6 @@ data class NasHomeUiState(
 )
 
 sealed interface HomeIntent {
-    data object RecentBookClick : HomeIntent
     data class RecentHistoryBookClick(val bookUrl: String) : HomeIntent
     data class SelectSourceSet(val sourceUrl: String) : HomeIntent
     data object DashboardSettingsClick : HomeIntent
