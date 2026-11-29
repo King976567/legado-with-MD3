@@ -13,6 +13,7 @@ import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -188,6 +189,7 @@ private fun MochiActions(
     val usesSelection = remember(groups) {
         groups.any { group -> group.actions.any { it.selected } }
     }
+    val currentOnAction by rememberUpdatedState(onAction)
     val items = remember(groups, usesSelection) {
         buildList {
             groups.forEachIndexed { groupIndex, group ->
@@ -205,7 +207,8 @@ private fun MochiActions(
                             checked = action.checked
                                 ?: if (usesSelection) action.selected else null,
                             dividerBefore = group.dividerBeforeAt(actionIndex, groupIndex),
-                            children = action.children.map { child ->
+                            // The live Mochi submenu stack resolves items from this model.
+                            submenu = action.children.takeIf { it.isNotEmpty() }?.map { child ->
                                 MochiItem(
                                     label = child.label,
                                     destructive = child.destructive,
@@ -213,8 +216,9 @@ private fun MochiActions(
                                     enabled = child.enabled,
                                     checked = child.checked
                                         ?: if (usesSelection) child.selected else null,
+                                    onClick = { currentOnAction(child.id) },
                                 )
-                            }.toImmutableList(),
+                            }?.toImmutableList(),
                         )
                     )
                 }
@@ -222,9 +226,6 @@ private fun MochiActions(
         }.toImmutableList()
     }
     val onItemClick: (Int) -> Unit = { index -> onAction(flat[index].id) }
-    val onChildClick: (Int, Int) -> Unit = { parent, child ->
-        onAction(flat[parent].children[child].id)
-    }
     var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
     // 入口包唯一可点节点 + 锚点上报，Mochi 只出菜单浮层，开合是「点击松手后」。
     // Icon 锚点（顶栏）穿项目的 Mochi 顶栏图标按钮那层壳——也就是 `TopBarActionButton`
@@ -270,7 +271,6 @@ private fun MochiActions(
             },
             items = items,
             onItemClick = onItemClick,
-            onChildClick = onChildClick,
             menuWidth = if (anchor == AppMenuAnchor.Icon) {
                 MochiDropdownDefaults.IconMenuWidth
             } else {

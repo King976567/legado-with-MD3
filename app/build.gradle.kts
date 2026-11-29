@@ -71,7 +71,7 @@ android {
         targetSdk = 37
         // Increment this NAS delivery baseline for each release. Upstream CI's commit
         // counter can be lower than the user's installed version and must not downgrade it.
-        val nasReleaseVersionCode = 32660
+        val nasReleaseVersionCode = 32661
         versionCode = maxOf(
             nasReleaseVersionCode,
             System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 0,
@@ -390,7 +390,7 @@ dependencies {
     implementation(libs.oxygenx.icons.material)
     implementation(libs.oxygenx.material3)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.icons)
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.core)
