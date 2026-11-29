@@ -1218,9 +1218,10 @@ class MochiOverlaysAndBarsTest {
         assertEquals(unmasked, bandPixel())
         compose.runOnIdle { captureBackdrop = true }
         val sampled = bandPixel()
-        assertEquals(Color.Cyan.red, sampled.red, 0.05f)
-        assertEquals(Color.Cyan.green, sampled.green, 0.05f)
-        assertEquals(Color.Cyan.blue, sampled.blue, 0.05f)
+        // The progressive band blends a translucent theme scrim over the cyan capture.
+        // Cyan must still show through; a missing sample or an opaque band fails this check.
+        assertTrue("Expected the sampled backdrop through the scrim, got $sampled",
+            sampled.green - sampled.red > 0.4f && sampled.blue - sampled.red > 0.4f)
         compose.runOnIdle {
             scrolled = false
             compact = true
