@@ -31,6 +31,8 @@ CI 在构建前从 Gradle 官方 GitHub release API 预取分发 ZIP，要求官
 
 同一步骤从 JetBrains 官方资产接口预取版本目录指定的 Kotlin 编译器 JAR，同时核对官方 SHA256、Maven Central SHA1 和文件大小，并保留经 Maven SHA1 验证的官方原始 POM。若 GitHub 资产二进制下载经过有限重试仍不可用，或接口只返回 JSON 元数据，可从官方 Maven Central 下载同一版本的 JAR，仍要求相同的官方 SHA256、Maven SHA1 和字节数；校验不符、非官方重定向或元数据无效仍直接失败。失败日志指出准备阶段，不输出签名 URL 或凭据。CI 初始化脚本仅将该模块的精确版本指向专用本地 Maven 仓库，Gradle 正常解析 POM 与传递依赖，不伪造 Gradle metadata；其他依赖继续使用原仓库。这样避开该大文件下载及 HEAD 重定向的临时 504，不替换依赖版本或跳过依赖验证。
 
+Comic 分片测试 JVM 中的 Robolectric 使用 Maven Central 官方 `repo.maven.apache.org/maven2` 下载原定版本的 SDK 依赖；该解析器不使用 Gradle 的 `mavenCentral()` 配置，不能用 CI 重试代替修复持续的 `repo1.maven.org` 限流。
+
 验证绑定候选提交 SHA 和目标分支基线 SHA。若构建期间目标分支更新，则标记失败并要求重新运行同步；旧结果不能代表新的合并结果。构建任务仅有只读令牌，结果发布由独立 job 完成。
 
 工作流不会设置自动合并。分支保护若已配置，仍需满足其要求；没有配置保护时，GitHub 可能允许人工忽略失败检查，合并前须确认上述状态通过。
