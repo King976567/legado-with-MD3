@@ -1152,6 +1152,7 @@ class MochiOverlaysAndBarsTest {
         var scrolled by mutableStateOf(false)
         var enableBlur by mutableStateOf(false)
         var captureBackdrop by mutableStateOf(false)
+        var backdropColor by mutableStateOf(Color.Cyan)
         var compact by mutableStateOf(false)
         var progress: State<Float>? = null
         var longClicks = 0
@@ -1167,7 +1168,7 @@ class MochiOverlaysAndBarsTest {
                 ),
                 applyBackground = false,
             ) {
-                val backdrop = rememberLayerBackdrop { drawRect(Color.Cyan) }
+                val backdrop = rememberLayerBackdrop { drawRect(backdropColor) }
                 Box(Modifier.fillMaxSize().background(Color.Magenta)) {
                     Box(Modifier.matchParentSize().layerBackdrop(backdrop))
                     CompositionLocalProvider(LocalMiuixBarBackdrop provides backdrop.takeIf { captureBackdrop }) {
@@ -1218,10 +1219,10 @@ class MochiOverlaysAndBarsTest {
         assertEquals(unmasked, bandPixel())
         compose.runOnIdle { captureBackdrop = true }
         val sampled = bandPixel()
-        // The progressive band blends a translucent theme scrim over the cyan capture.
-        // Cyan must still show through; a missing sample or an opaque band fails this check.
-        assertTrue("Expected the sampled backdrop through the scrim, got $sampled",
-            sampled.green - sampled.red > 0.4f && sampled.blue - sampled.red > 0.4f)
+        assertTrue("The band must sample the cyan backdrop", sampled.green > unmasked.green + 0.25f)
+        // Miuix tints the band with a translucent surface gradient, so check that the backdrop shows through.
+        compose.runOnIdle { backdropColor = Color.Green }
+        assertTrue("The band must follow the backdrop color", bandPixel().blue < sampled.blue - 0.25f)
         compose.runOnIdle {
             scrolled = false
             compact = true

@@ -63,7 +63,7 @@ internal fun ProvideCouiTheme(
     useDefaultColors: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // Legado already resolves the palette, including explicit page and user colors.
+    // Keep the host's primary color exact for custom and nested palettes.
     val style = remember { CouiMaterial3Style(useHctColors = false) }
     val defaults = style.themeDefaults(isDark)
     val colors = if (useDefaultColors) {
