@@ -46,6 +46,10 @@ gradle.projectsEvaluated {
     task.reports.junitXml.outputLocation.set(shardDirectory.map { it.dir('junit') })
     task.forkEvery = 1
     task.maxParallelForks = 1
+    // Robolectric's SDK resolver runs inside the test JVM, independently of Gradle's
+    // mavenCentral(). The repo1 CDN rate-limited cold Android 14/15 downloads on CI.
+    // Use Maven Central's canonical endpoint without changing SDK versions or checksums.
+    task.systemProperty('robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2')
 
     // Test.executeTests reads candidateClassFiles after doFirst actions. Capture
     // that public FileTree before adding our exclusion, preserving every original
