@@ -6,9 +6,9 @@ import org.junit.Test
 
 class HomeDashboardSectionTest {
     @Test
-    fun `both optional modules can be restored from saved settings`() {
+    fun `NAS visibility survives legacy header migration`() {
         assertEquals(
-            setOf(HomeDashboardSection.NasLibrary, HomeDashboardSection.DimensionalBookshelf),
+            setOf(HomeDashboardSection.NasLibrary),
             HomeDashboardSection.fromStorage("nas_library,dimensional_bookshelf"),
         )
     }
@@ -16,8 +16,12 @@ class HomeDashboardSectionTest {
     @Test
     fun `default and invalid stored settings do not enable optional modules`() {
         assertFalse(HomeDashboardSection.NasLibrary in DEFAULT_HOME_DASHBOARD_SECTIONS)
-        assertFalse(HomeDashboardSection.DimensionalBookshelf in DEFAULT_HOME_DASHBOARD_SECTIONS)
         assertEquals(DEFAULT_HOME_DASHBOARD_SECTIONS, HomeDashboardSection.fromStorage("unknown"))
+    }
+
+    @Test
+    fun `legacy header alone does not enable other dashboard sections`() {
+        assertEquals(emptySet<HomeDashboardSection>(), HomeDashboardSection.fromStorage("dimensional_bookshelf"))
     }
 
     @Test

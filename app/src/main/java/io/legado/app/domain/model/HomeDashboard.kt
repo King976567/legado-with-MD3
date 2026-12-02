@@ -26,29 +26,29 @@ enum class HomeDashboardSection(val storageValue: String) {
     RecentBooks("recent_books"),
     DailyGoal("daily_goal"),
     WebDavBackup("webdav_backup"),
-    NasLibrary("nas_library"),
-    DimensionalBookshelf("dimensional_bookshelf");
+    NasLibrary("nas_library");
 
     companion object {
         fun fromStorage(value: String): Set<HomeDashboardSection> {
             if (value.isBlank()) return emptySet()
-            val sections = value
-                .split(',')
-                .map(String::trim)
+            val storedSections = value.split(',').map(String::trim)
+            val sections = storedSections
                 .mapNotNull { stored ->
                     entries.firstOrNull { it.storageValue == stored }
                 }
                 .toSet()
-            return sections.ifEmpty { DEFAULT_HOME_DASHBOARD_SECTIONS }
+            return sections.ifEmpty {
+                if (LEGACY_DIMENSIONAL_BOOKSHELF_SECTION in storedSections) emptySet()
+                else DEFAULT_HOME_DASHBOARD_SECTIONS
+            }
         }
     }
 }
 
 val DEFAULT_HOME_DASHBOARD_SECTIONS: Set<HomeDashboardSection> =
-    HomeDashboardSection.entries.toSet() - setOf(
-        HomeDashboardSection.NasLibrary,
-        HomeDashboardSection.DimensionalBookshelf,
-    )
+    HomeDashboardSection.entries.toSet() - HomeDashboardSection.NasLibrary
+
+internal const val LEGACY_DIMENSIONAL_BOOKSHELF_SECTION = "dimensional_bookshelf"
 
 const val DEFAULT_DAILY_READING_GOAL_MINUTES = 30
 const val MAX_DAILY_READING_GOAL_MINUTES = 24 * 60

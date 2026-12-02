@@ -1,6 +1,11 @@
 package io.legado.app.help.storage
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import io.legado.app.constant.PreferKey
+import io.legado.app.data.local.preferences.LocalPreferencesKeys
+import io.legado.app.data.repository.legacyBookshelfHeaderStyle
+import io.legado.app.data.repository.legacyHomeHeaderStyle
+import io.legado.app.help.config.setPrefValue
 
 /**
  * 把 config.xml 解析出的原始键值规整为可直接批量写入设置存储的 map（纯函数，便于 JVM 单测）：
@@ -53,6 +58,24 @@ internal fun normalizeConfigMap(
                 finalMap[newKey] = legacyBookInfoBackground
             }
         }
+    }
+    val homeSectionsKey = LocalPreferencesKeys.HOME_DASHBOARD_SECTIONS.name
+    if (PreferKey.bookshelfHeaderStyle !in map && keyIsNotIgnore(PreferKey.bookshelfHeaderStyle) &&
+        (PreferKey.bookshelfDimensionalShelf in finalMap || homeSectionsKey in finalMap)
+    ) {
+        val legacy = mutablePreferencesOf().apply {
+            finalMap[PreferKey.bookshelfDimensionalShelf]?.let {
+                setPrefValue(PreferKey.bookshelfDimensionalShelf, it)
+            }
+            finalMap[homeSectionsKey]?.let { setPrefValue(homeSectionsKey, it) }
+        }
+        finalMap[PreferKey.bookshelfHeaderStyle] = legacy.legacyBookshelfHeaderStyle().storageValue
+    }
+    val homeHeaderKey = LocalPreferencesKeys.HOME_HEADER_STYLE.name
+    val storedHomeSections = finalMap[homeSectionsKey] as? String
+    if (storedHomeSections != null && homeHeaderKey !in map && keyIsNotIgnore(homeHeaderKey)) {
+        val legacyHome = mutablePreferencesOf(LocalPreferencesKeys.HOME_DASHBOARD_SECTIONS to storedHomeSections)
+        finalMap[homeHeaderKey] = legacyHome.legacyHomeHeaderStyle().storageValue
     }
     return finalMap
 }

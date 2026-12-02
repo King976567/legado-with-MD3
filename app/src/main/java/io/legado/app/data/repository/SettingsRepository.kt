@@ -16,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import io.legado.app.data.local.preferences.localDataStore
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.compatDsValue
 import io.legado.app.help.config.rawPrefValue
@@ -37,9 +38,37 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
             ),
             LocalUiStatusMigration(context),
             ShowBrightnessViewMigration,
+            BookshelfHeaderStyleMigration,
+            HomeHeaderStyleMigration,
         )
     }
 )
+
+internal object BookshelfHeaderStyleMigration : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData.rawPrefValue(PreferKey.bookshelfHeaderStyle) == null &&
+            currentData.legacyBookshelfHeaderStyle() == BookshelfHeaderStyle.Dimensional
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply {
+            setPrefValue(PreferKey.bookshelfHeaderStyle, currentData.legacyBookshelfHeaderStyle().storageValue)
+        }
+
+    override suspend fun cleanUp() = Unit
+}
+
+internal object HomeHeaderStyleMigration : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData.rawPrefValue(LocalPreferencesKeys.HOME_HEADER_STYLE.name) == null &&
+            currentData.legacyHomeHeaderStyle() == BookshelfHeaderStyle.Dimensional
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply {
+            setPrefValue(LocalPreferencesKeys.HOME_HEADER_STYLE.name, currentData.legacyHomeHeaderStyle().storageValue)
+        }
+
+    override suspend fun cleanUp() = Unit
+}
 
 internal class LocalUiStatusMigration(
     private val context: Context,

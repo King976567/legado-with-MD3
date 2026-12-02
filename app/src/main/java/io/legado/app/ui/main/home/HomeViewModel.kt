@@ -6,11 +6,13 @@ import io.legado.app.R
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.domain.gateway.NasSettingsGateway
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.model.HomeDashboard
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.NasHttpException
 import io.legado.app.domain.model.settings.NasSettings
 import io.legado.app.domain.model.WebDavBackup
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.HomeDashboardUseCase
 import io.legado.app.domain.usecase.NasLibraryUseCase
@@ -61,8 +63,9 @@ class HomeViewModel(
         homeDashboardUseCase.observe(),
         homeDashboardUseCase.observeSelectedSourceSetUrl(),
         homeDashboardUseCase.observeVisibleSections(),
-    ) { dashboard, selectedSourceUrl, visibleSections ->
-        Triple(dashboard, selectedSourceUrl, visibleSections)
+        homeDashboardUseCase.observeHeaderStyle(),
+    ) { dashboard, selectedSourceUrl, visibleSections, headerStyle ->
+        DashboardPresentation(dashboard, selectedSourceUrl, visibleSections, headerStyle)
     }
 
     val uiState = combine(
@@ -72,21 +75,28 @@ class HomeViewModel(
         _activeDialog,
         _activeSheet,
     ) { dashboardData, backup, nas, dialog, sheet ->
-        val (dashboard, selectedSourceUrl, visibleSections) = dashboardData
+        val (dashboard, selectedSourceUrl, visibleSections, headerStyle) = dashboardData
+        val recentBooks = dashboard.recentBooks.take(7)
         HomeUiState(
             totalReadBooks = dashboard.totalReadBooks,
             totalReadTimeMillis = dashboard.totalReadTimeMillis,
             todayReadTimeMillis = dashboard.todayReadTimeMillis,
             dailyGoalMinutes = dashboard.dailyGoalMinutes,
-            recentBook = dashboard.recentBooks.firstOrNull()?.toUi(),
-            recentBooks = dashboard.recentBooks
+            recentBook = recentBooks.firstOrNull()?.toUi(),
+            recentBooks = recentBooks
                 .drop(1)
-                .take(6)
                 .map { it.toUi() }
                 .toImmutableList(),
-            dimensionalShelfBooks = if (HomeDashboardSection.DimensionalBookshelf in visibleSections) {
-                dashboard.recentBooks
+            headerStyle = headerStyle,
+            headerBooks = if (headerStyle != BookshelfHeaderStyle.Hidden) {
+                val headerCandidates = if (headerStyle == BookshelfHeaderStyle.Diagonal) {
+                    dashboard.recentBooks
+                } else {
+                    recentBooks
+                }
+                headerCandidates
                     .filter { !it.isPrivate && !it.bookUrl.isNullOrBlank() }
+                    .distinctBy { it.bookUrl }
                     .map { it.toUi() }
                     .toImmutableList()
             } else {
@@ -178,6 +188,9 @@ class HomeViewModel(
             is HomeIntent.SelectSourceSet -> selectSourceSet(intent.sourceUrl)
             HomeIntent.DashboardSettingsClick -> {
                 _activeSheet.value = HomeSheet.DashboardSettings
+            }
+            is HomeIntent.SetHeaderStyle -> viewModelScope.launch {
+                homeDashboardUseCase.updateHeaderStyle(intent.style)
             }
 
             is HomeIntent.SetSectionVisible -> {
@@ -498,6 +511,13 @@ class HomeViewModel(
             }
         }
     }
+
+    private data class DashboardPresentation(
+        val dashboard: HomeDashboard,
+        val selectedSourceUrl: String?,
+        val visibleSections: Set<HomeDashboardSection>,
+        val headerStyle: BookshelfHeaderStyle,
+    )
 
     private data class HomeBackupState(
         val latest: WebDavBackup? = null,
