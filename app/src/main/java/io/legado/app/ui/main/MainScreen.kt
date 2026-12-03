@@ -1144,15 +1144,20 @@ private fun rememberMainPageLifecycleOwner(isActive: Boolean): LifecycleOwner {
     return owner
 }
 
-private class MainPageLifecycleOwner : LifecycleOwner {
+internal class MainPageLifecycleOwner : LifecycleOwner {
 
     private val registry = LifecycleRegistry(this)
+    private var disposed = false
 
     override val lifecycle: Lifecycle = registry
 
     fun update(parentState: Lifecycle.State, isActive: Boolean) {
+        if (disposed) return
+        if (parentState == Lifecycle.State.DESTROYED) {
+            destroy()
+            return
+        }
         registry.currentState = when {
-            parentState == Lifecycle.State.DESTROYED -> Lifecycle.State.DESTROYED
             parentState == Lifecycle.State.INITIALIZED -> Lifecycle.State.INITIALIZED
             parentState == Lifecycle.State.CREATED -> Lifecycle.State.CREATED
             isActive -> parentState
@@ -1161,7 +1166,13 @@ private class MainPageLifecycleOwner : LifecycleOwner {
     }
 
     fun destroy() {
-        registry.currentState = Lifecycle.State.DESTROYED
+        if (disposed) return
+        disposed = true
+        // Pager content can be disposed before it observes creation. Do not synthesize ON_CREATE
+        // just to destroy it, and ignore late parent or composition updates after disposal.
+        if (registry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            registry.currentState = Lifecycle.State.DESTROYED
+        }
     }
 }
 
