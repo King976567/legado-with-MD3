@@ -28,10 +28,13 @@ class ManagedChapterCacheDeletionTest {
         val page = images.resolve("page.jpg").makeFile()
         store.retainDownload(page, subject)
         val dim = images.resolve(".dimensions/page.jpg").makeFile()
-        val text = listOf(current, legacy, File(current.path + ".ruby-v1"), File(legacy.path + ".ruby-v1"))
+        val imageTheme = images.resolve("${BookImageFileStore.THEME_DIRECTORY}/page.jpg").makeFile()
+        val text = listOf(current, legacy).flatMap { body ->
+            listOf(body) + listOf(".ruby-v1", ".theme-fp", ".user-edit-v1").map { File(body.path + it) }
+        }
         text.forEach { it.makeFile() }
         assertEquals(ChapterCacheDeleteResult.Cleared, delete())
-        (text + page + dim).forEach { assertFalse(it.exists()) }
+        (text + page + dim + imageTheme).forEach { assertFalse(it.exists()) }
         assertFalse(store.isExplicitDownload(page))
         assertEquals(ChapterCacheDeleteResult.Absent, delete())
     }

@@ -33,9 +33,12 @@ internal class ManagedChapterCacheDeletion(private val store: BookImageFileStore
         isComic: Boolean,
         reusedImages: Set<String>,
     ): ChapterCacheDeleteResult {
-        val stamps = listOf(currentText, legacyText).map { File(it.path + ".ruby-v1") }
+        val bodies = listOf(currentText, legacyText)
+        val sidecars = bodies.associateWith { body ->
+            listOf(".ruby-v1", ".theme-fp", ".user-edit-v1").map { File(body.path + it) }
+        }
         val chapterDir = requireNotNull(currentText.parentFile)
-        return store.mutateIfIdle(listOf(chapterDir, legacyText, stamps.last())) {
+        return store.mutateIfIdle(listOf(chapterDir, legacyText) + sidecars.getValue(legacyText)) {
             val boundary = root.toPath().toAbsolutePath().normalize()
             val change = Changes()
             val images = imageDir.toPath()
@@ -74,10 +77,12 @@ internal class ManagedChapterCacheDeletion(private val store: BookImageFileStore
                     }
                 }
             }
-            for ((body, stamp) in listOf(currentText, legacyText).zip(stamps)) {
+            for ((body, stamps) in sidecars) {
                 change.attempt {
                     if (remove(boundary, body.toPath())) change.textRemoved = true
-                    if (remove(boundary, stamp.toPath())) change.metadataRemoved = true
+                    for (stamp in stamps) {
+                        if (remove(boundary, stamp.toPath())) change.metadataRemoved = true
+                    }
                 }
             }
             change.result()
@@ -91,7 +96,7 @@ internal class ManagedChapterCacheDeletion(private val store: BookImageFileStore
     private fun removeSidecars(root: Path, original: Path) {
         val imageDir = original.parent
         for (kind in listOf(BookImageFileStore.ONLINE_MARKER_DIRECTORY, ".dimensions",
-            BookImageFileStore.DOWNLOAD_INDEX_DIRECTORY)) {
+            BookImageFileStore.THEME_DIRECTORY, BookImageFileStore.DOWNLOAD_INDEX_DIRECTORY)) {
             remove(root, imageDir.resolve(kind).resolve(original.fileName))
         }
     }

@@ -132,7 +132,7 @@ class NasBookCacheMaintenanceLeaseTest {
     fun `managed deletion rejects a stale chapter and leaves both bodies during NAS planning`() = runBlocking {
         database.bookChapterDao.insert(refreshed)
         val app = RuntimeEnvironment.getApplication()
-        val manager = BookCacheManageRepository(app, database.bookDao, database.bookChapterDao, database.bookGroupDao)
+        val manager = BookCacheManageRepository(app, database.bookDao, database.bookChapterDao, database.bookGroupDao, database.bookSourceDao)
         directory.mkdirs()
         body.writeText("new layout")
         legacy.writeText("legacy layout")

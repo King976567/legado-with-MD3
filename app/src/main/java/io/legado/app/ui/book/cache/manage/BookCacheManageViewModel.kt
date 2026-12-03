@@ -45,8 +45,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
+import java.util.concurrent.ConcurrentHashMap
 
 data class BookCacheManageUiState(
     val isLoading: Boolean = true,
@@ -514,11 +514,15 @@ class BookCacheManageViewModel(
         book: Book,
         totalCount: Int,
         catalog: List<BookChapterCacheInfo>? = null,
-    ): Set<BookChapterCacheInfo> = cacheVerification.verify(
-        identity = cacheBookIdentity(book),
-        scan = { repository.scanCachedChapters(book, catalog) },
-        onVerified = { repository.rememberCachedChapters(book, it, totalCount) },
-    )
+    ): Set<BookChapterCacheInfo> {
+        val fingerprint = repository.chapterCacheFingerprint(book)
+        val identity = cacheBookIdentity(book).copy(themeFingerprint = fingerprint)
+        return cacheVerification.verify(
+            identity = identity,
+            scan = { repository.scanCachedChapters(book, catalog, fingerprint) },
+            onVerified = { repository.rememberCachedChapters(identity, it, totalCount) },
+        )
+    }
 
     private fun updateVerifiedBookCount(bookUrl: String, count: Int) {
         _uiState.update { state ->
@@ -857,20 +861,20 @@ class BookCacheManageViewModel(
         }
     }
 
-    private suspend fun downloadableChapterIndexBatches(
+    internal suspend fun downloadableChapterIndexBatches(
         bookUrl: String,
         batchSize: Int = DOWNLOAD_BATCH_SIZE,
     ): Sequence<List<Int>> {
         val book = repository.getBook(bookUrl) ?: return emptySequence()
-        val chapters = repository.getChapterCacheInfo(bookUrl)
+        val inventory = repository.chapterCacheInventory(book)
         return sequence {
             val model = CacheBook.cacheBookMap[bookUrl]
             val failedIndices = errorIndices(bookUrl)
             var batch = ArrayList<Int>(batchSize)
-            for (chapter in chapters) {
+            for (chapter in inventory.chapters) {
                 if (
                     chapter.isVolume ||
-                        (chapter.index !in failedIndices && isChapterFullyCached(book, chapter)) ||
+                        (chapter.index !in failedIndices && inventory.isCached(chapter, includeImages = true)) ||
                         model?.isPaused(chapter.index) == true ||
                         model?.isWaiting(chapter.index) == true ||
                         model?.isDownloading(chapter.index) == true
@@ -887,21 +891,6 @@ class BookCacheManageViewModel(
                 yield(batch)
             }
         }
-    }
-
-    private fun isChapterFullyCached(
-        book: Book,
-        chapter: BookChapterCacheInfo,
-    ): Boolean {
-        if (chapter.isVolume) return true
-        val bookChapter = BookChapter(
-            bookUrl = book.bookUrl,
-            url = chapter.url,
-            title = chapter.title,
-            isVolume = chapter.isVolume,
-            index = chapter.index,
-        )
-        return BookHelp.isChapterCacheComplete(book, bookChapter)
     }
 
     private fun updateRuntimeDownloadStatuses(bookUrls: Collection<String>) {
