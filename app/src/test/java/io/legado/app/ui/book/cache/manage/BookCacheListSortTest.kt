@@ -2,8 +2,19 @@ package io.legado.app.ui.book.cache.manage
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import io.legado.app.data.model.BookChapterCacheInfo
 
 class BookCacheListSortTest {
+    @Test
+    fun `image completion and repeated success only count existing bodies once`() {
+        val first = BookChapterCacheInfo(index = 0, title = "First", url = "first", isVolume = false)
+        val second = first.copy(index = 1, title = "Second", url = "second")
+        val changes = BookCacheScanChanges()
+        changes.chapterCompleted(first)
+        assertEquals(1, changes.reconcile(setOf(first))?.size)
+        repeat(2) { changes.chapterCompleted(second) }
+        assertEquals(2, changes.reconcile(setOf(first))?.size)
+    }
 
     @Test
     fun keepsFifoOrderEvenWhenOnlyOneBookIsDownloading() {

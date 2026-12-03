@@ -24,6 +24,7 @@ import io.legado.app.domain.model.NasWriteAccess
 import io.legado.app.domain.usecase.isBookUploadEnabled
 import io.legado.app.data.repository.NasUploadTaskRepository
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.model.webBook.WebBook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -135,6 +136,12 @@ class NasComicUploadWorker(
         // Refreshing metadata may change the title and therefore Book.getFolderName().
         // Keep all cache reads/writes anchored to the persisted book identity.
         val cacheBook = snapshot.cacheBook ?: snapshot.book
+        val theme = ChapterCacheTheme.current(source)
+        fun requireSameTheme() {
+            if (theme != null && !theme.isCurrent()) {
+                throw NasComicUploadException(NasComicUploadFailure.RefreshFailed, "阅读配色已变化，重新准备漫画", true)
+            }
+        }
         val persistedChapters = repository.database().bookChapterDao
             .getChapterList(snapshot.bookUrl)
         val persistedByUrl = persistedChapters.associateBy { it.url }
@@ -162,19 +169,21 @@ class NasComicUploadWorker(
                     )
                 } ?: chapter.copy(bookUrl = snapshot.bookUrl)
                 imageLeases.pinChapter(cacheBook, cacheChapter)
-                val content = BookHelp.getContent(cacheBook, cacheChapter) ?: run {
+                requireSameTheme()
+                val content = BookHelp.getContent(cacheBook, cacheChapter, theme?.fingerprint) ?: run {
                     // A detached bookUrl prevents title-rule parsing from updating
                     // the persisted chapter row during an upload-only refresh.
                     val fetchChapter = cacheChapter.copy(bookUrl = "${snapshot.bookUrl}#nas-upload")
-                    val fetched = WebBook.getContentAwait(
-                        source,
-                        cacheBook,
-                        fetchChapter,
-                        nextUrl,
-                        needSave = false,
+                    val fetched = WebBook.getChapterContentResult(
+                        source, cacheBook, fetchChapter, nextUrl, needSave = false,
                     )
-                    BookHelp.saveText(cacheBook, cacheChapter, fetched)
-                    fetched
+                    requireSameTheme()
+                    if (fetched.themeFingerprint != theme?.fingerprint) {
+                        throw NasComicUploadException(NasComicUploadFailure.RefreshFailed, "章节配色已变化，重新准备漫画", true)
+                    }
+                    if (theme == null) BookHelp.saveText(cacheBook, cacheChapter, fetched.content)
+                    else BookHelp.saveFetchedText(cacheBook, cacheChapter, fetched.content, theme)
+                    fetched.content
                 }
                 val urls = BookHelp.flowImages(cacheChapter, content).distinctUntilChanged().toList()
                 if (urls.isEmpty()) throw NasComicUploadException(NasComicUploadFailure.EmptyChapter)
@@ -185,7 +194,8 @@ class NasComicUploadWorker(
                 currentCoroutineContext().ensureActive()
                 val pages = plan.urls.mapIndexed { pageIndex, url ->
                     val pageImage = try {
-                        acquireNasComicPageImage(source, cacheBook, plan.chapter, url, imageLeases)
+                        requireSameTheme()
+                        acquireNasComicPageImage(source, cacheBook, plan.chapter, url, imageLeases, theme, attemptDirectory)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: NasComicUploadException) {
@@ -221,6 +231,7 @@ class NasComicUploadWorker(
                 overallCurrent = totalPages,
                 overallTotal = totalPages,
             )
+            requireSameTheme()
             val fileName = sanitizeCbzPathSegment(snapshot.book.name, "comic") + ".cbz"
             try {
                 NasComicCbzBuilder.build(
@@ -554,10 +565,23 @@ internal suspend fun acquireNasComicPageImage(
     chapter: BookChapter,
     url: String,
     leases: NasComicImageLeases,
+    theme: ChapterCacheTheme? = null,
+    attemptDirectory: File? = null,
 ): NasComicPageImage {
     val image = BookHelp.getImage(book, chapter, url)
     leases.pin(image)
     var downloaded = false
+    if (theme != null && ChapterCacheTheme.isHttpImage(url)) {
+        // A lease protects a cache path from deletion, not a later palette's replacement.
+        // Copy the verified bytes under its file lock; the attempt directory owns the copy.
+        val page = BookHelp.readThemedImage(source = source, book = book, src = url, theme = theme,
+            chapter = chapter, onDownload = { downloaded = true },
+        ) { verified ->
+            val snapshot = File.createTempFile("page-", ".${verified.extension}", requireNotNull(attemptDirectory))
+            verified.copyTo(snapshot, overwrite = true)
+        } ?: throw NasComicUploadException(NasComicUploadFailure.ImageFailed)
+        return NasComicPageImage(page, downloaded)
+    }
     val saved = BookHelp.saveImage(
         source,
         book,
