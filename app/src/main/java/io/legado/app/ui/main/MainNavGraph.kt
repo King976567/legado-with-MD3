@@ -291,7 +291,7 @@ private fun bookInfoEntryMetadata(predictiveBackEnabled: Boolean) = metadata {
     }
 }
 
-/** Keep parent overlays composed while NavDisplay leaves animation to the search scene or player host. */
+/** Keep parent overlays composed while the destination owns its presentation. */
 private fun modalOverlayEntryMetadata(): Map<String, Any> =
     ModalOverlaySceneStrategy.modalOverlay() + metadata {
         put(NavDisplay.TransitionKey) { EnterTransition.None togetherWith ExitTransition.None }
@@ -1376,7 +1376,7 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteSearchContent>(
-        metadata = modalOverlayEntryMetadata() + ModalOverlaySceneStrategy.searchSlide()
+        metadata = modalOverlayEntryMetadata()
     ) { route ->
         val viewModel = koinViewModel<SearchContentViewModel>(
             key = "SearchContent:${route.bookUrl}",
@@ -1385,9 +1385,8 @@ fun MainActivity.mainEntryProvider(
         SearchContentRouteScreen(
             viewModel = viewModel,
             isTopRoute = backStack.lastOrNull() == route,
-            predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
             autoFocus = route.autoFocus,
-            onBack = { onNavigateBack() },
+            onBack = { if (backStack.lastOrNull() == route) onNavigateBack() },
         )
     }
 
