@@ -3,7 +3,6 @@ package io.legado.app.ui.widget.components
 import android.app.Application
 import android.graphics.Shader
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.RenderEffect
 import com.kyant.backdrop.BackdropEffectScope
 import io.legado.app.ui.widget.components.mochi.MochiBackdropCompat
@@ -30,8 +29,11 @@ class MochiGlassCompatibilityTest {
      * 把系统 `RenderEffect` 写回 scope，而不依赖 mochi 的内部类名与方法名。
      */
     @Test
-    @RequiresApi(Build.VERSION_CODES.S)
     fun backdropShimAppliesAndroidRenderEffectToTheBackdropScope() {
+        // Robolectric selects API 31 and 35 via @Config; a lower SDK is a test setup error.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            error("Backdrop compatibility test requires Android 12 or newer")
+        }
         var result: RenderEffect? = null
         val scope = Proxy.newProxyInstance(
             BackdropEffectScope::class.java.classLoader,
