@@ -22,7 +22,9 @@ from prepare_gradle_distribution import PrepareError, TransportError, _open, _re
 
 
 API = "https://api.github.com/repos/JetBrains/kotlin"
-MAVEN = "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable"
+MAVEN_PATH = "/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable"
+MAVEN = "https://repo.maven.apache.org" + MAVEN_PATH
+MAVEN_MIRROR = "https://maven-central.storage-download.googleapis.com" + MAVEN_PATH
 
 
 @dataclass(frozen=True)
@@ -63,29 +65,40 @@ def get_release_asset(config: Compiler, token: str) -> dict:
 
 
 class MavenRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, hostname: str = "repo.maven.apache.org"):
+        self.hostname = hostname
+
     def redirect_request(self, request, response, code, message, headers, new_url):
         parsed = urllib.parse.urlsplit(new_url)
-        if (parsed.scheme != "https" or parsed.hostname != "repo.maven.apache.org"
+        if (parsed.scheme != "https" or parsed.hostname != self.hostname
                 or parsed.username or parsed.password or parsed.port not in (None, 443)):
             raise PrepareError("Refusing a nonofficial Maven checksum destination")
         return super().redirect_request(request, response, code, message, headers, new_url)
 
 
-def _open_maven(config: Compiler, filename: str):
+def _open_maven(config: Compiler, filename: str, repository: str = MAVEN):
+    if repository not in (MAVEN, MAVEN_MIRROR):
+        raise PrepareError("Refusing a nonofficial Maven repository")
     # This separate client never receives the step's GitHub token.
-    request = urllib.request.Request(f"{MAVEN}/{config.version}/{filename}",
+    request = urllib.request.Request(f"{repository}/{config.version}/{filename}",
                                      headers={"User-Agent": "kotlin-compiler-prefetch"})
-    return urllib.request.build_opener(MavenRedirectHandler()).open(request, timeout=60)
+    handler = MavenRedirectHandler(urllib.parse.urlsplit(repository).hostname)
+    return urllib.request.build_opener(handler).open(request, timeout=60)
 
 
 def _maven_bytes(config: Compiler, filename: str, limit: int) -> bytes:
-    def read_file():
-        with _open_maven(config, filename) as response:
+    def read_file(repository):
+        with _open_maven(config, filename, repository) as response:
             result = response.read(limit + 1)
             if len(result) > limit:
                 raise PrepareError("Official Maven file exceeds the expected limit")
             return result
-    return _retry(read_file)
+    try:
+        return _retry(lambda: read_file(MAVEN))
+    except TransportError:
+        # Retry metadata transport, never malformed metadata or failed integrity checks.
+        print("Kotlin compiler: Maven Central metadata unavailable; trying the pinned Central mirror.")
+        return _retry(lambda: read_file(MAVEN_MIRROR))
 
 
 def get_maven_sha1(config: Compiler, filename: str | None = None) -> str:

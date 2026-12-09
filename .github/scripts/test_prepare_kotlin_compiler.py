@@ -128,6 +128,29 @@ class CompilerPreparationTest(unittest.TestCase):
         for call in opener.open.call_args_list:
             self.assertFalse(call.args[0].has_header("Authorization"))
 
+    def test_maven_metadata_uses_pinned_mirror_only_after_transport_failure(self):
+        mirror = "https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable"
+        opener = mock.Mock()
+        primary_error = urllib.error.HTTPError(prepare.MAVEN, 429, "rate limited", {}, None)
+        opener.open.side_effect = [primary_error] * 3 + [io.BytesIO(SHA1.encode())]
+        with mock.patch("prepare_gradle_distribution.time.sleep"), \
+                mock.patch.object(prepare.urllib.request, "build_opener", return_value=opener):
+            self.assertEqual(SHA1, prepare.get_maven_sha1(self.config))
+        requests = [call.args[0] for call in opener.open.call_args_list]
+        paths = f"/2.4.20/{self.config.filename}.sha1"
+        self.assertEqual([prepare.MAVEN + paths] * 3 + [mirror + paths],
+                         [request.full_url for request in requests])
+        self.assertTrue(all(not request.has_header("Authorization") for request in requests))
+
+    def test_maven_metadata_transport_failure_on_both_endpoints_fails_closed(self):
+        opener = mock.Mock()
+        opener.open.side_effect = urllib.error.URLError("fixture unavailable")
+        with mock.patch("prepare_gradle_distribution.time.sleep"), \
+                mock.patch.object(prepare.urllib.request, "build_opener", return_value=opener):
+            with self.assertRaises(prepare.TransportError):
+                prepare.get_maven_sha1(self.config)
+        self.assertEqual(6, opener.open.call_count)
+
     def test_maven_sha1_rejects_malformed_or_extended_checksums(self):
         for value in ("bad", SHA1 + " extra", "f" * 41, "f" * 257):
             opener = mock.Mock()
@@ -135,6 +158,7 @@ class CompilerPreparationTest(unittest.TestCase):
             with mock.patch.object(prepare.urllib.request, "build_opener", return_value=opener):
                 with self.assertRaises(prepare.PrepareError):
                     prepare.get_maven_sha1(self.config)
+            self.assertEqual(1, opener.open.call_count)
         with mock.patch.object(prepare, "_maven_bytes", return_value=(SHA1.upper() + "\n").encode()):
             self.assertEqual(SHA1, prepare.get_maven_sha1(self.config))
 
@@ -146,6 +170,17 @@ class CompilerPreparationTest(unittest.TestCase):
             with self.subTest(target=target):
                 with self.assertRaises(prepare.PrepareError):
                     prepare.MavenRedirectHandler().redirect_request(request, None, 302, "Found", {}, target)
+
+    def test_mirror_redirect_cannot_switch_hosts_or_protocol(self):
+        host = "maven-central.storage-download.googleapis.com"
+        request = urllib.request.Request(f"https://{host}/maven2/file.sha1")
+        handler = prepare.MavenRedirectHandler(host)
+        legitimate = f"https://{host}/maven2/file2.sha1"
+        self.assertEqual(legitimate, handler.redirect_request(request, None, 302, "Found", {}, legitimate).full_url)
+        for target in (f"http://{host}/a", f"https://user:pass@{host}/a", f"https://{host}:444/a",
+                       f"https://{host}.evil.invalid/a", "https://repo.maven.apache.org/a"):
+            with self.subTest(target=target), self.assertRaises(prepare.PrepareError):
+                handler.redirect_request(request, None, 302, "Found", {}, target)
 
     def test_official_pom_bytes_and_dependencies_are_preserved(self):
         with mock.patch.object(prepare, "_maven_bytes", side_effect=[POM, POM_SHA1.encode()]) as fetched:
