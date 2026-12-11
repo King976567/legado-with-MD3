@@ -71,7 +71,7 @@ android {
         targetSdk = 37
         // Increment this NAS delivery baseline for each release. Upstream CI's commit
         // counter can be lower than the user's installed version and must not downgrade it.
-        val nasReleaseVersionCode = 32672
+        val nasReleaseVersionCode = 32673
         versionCode = maxOf(
             nasReleaseVersionCode,
             System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 0,
@@ -245,6 +245,7 @@ dependencies {
     testImplementation(libs.androidx.work.testing)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.runner)
     androidTestImplementation(libs.bundles.androidTest)
     // Android tests have a separate runtime graph; versionless Compose test artifacts
     // need their own BOM even when the application already imports it.
