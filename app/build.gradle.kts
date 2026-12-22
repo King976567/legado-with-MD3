@@ -39,6 +39,37 @@ val enableAbiSplits = providers.gradleProperty("enableAbiSplits")
     .map(String::toBoolean)
     .getOrElse(true)
 
+// 本地安装过前端依赖时从源码构建，未安装时保留纯 Android 构建方式。
+// GitHub Actions 已在打包前独立构建并同步前端，避免在这里重复构建。
+val webDir = rootProject.file("modules/web")
+val pnpmExecutable = if (System.getProperty("os.name").startsWith("Windows")) "pnpm.cmd" else "pnpm"
+val buildLocalWeb = providers.gradleProperty("buildWeb").map(String::toBoolean)
+    .getOrElse(!providers.environmentVariable("GITHUB_ACTIONS").isPresent &&
+        webDir.resolve("node_modules/vite/package.json").isFile &&
+        providers.environmentVariable("PATH").orNull.orEmpty().split(File.pathSeparator)
+            .any { File(it, pnpmExecutable).isFile })
+val localAssets = layout.buildDirectory.dir("generated/localWebAssets")
+if (buildLocalWeb) {
+    val buildWeb = tasks.register<Exec>("buildLocalWeb") {
+        workingDir(webDir)
+        commandLine(pnpmExecutable, "build")
+        // 内置前端跟随应用服务地址，不携带开发机的配置，也不触发 CI 的源码资源同步。
+        environment("VITE_API", "")
+        environment("GITHUB_ENV", "")
+        inputs.files(fileTree(webDir) {
+            exclude("node_modules/**", "dist/**", "coverage/**", "*.tsbuildinfo")
+        })
+        outputs.dir(webDir.resolve("dist"))
+    }
+    val prepareAssets = tasks.register<Sync>("prepareLocalWebAssets") {
+        dependsOn(buildWeb)
+        from("src/main/assets") { exclude("web/vue/**") }
+        from(webDir.resolve("dist")) { into("web/vue") }
+        into(localAssets)
+    }
+    tasks.named("preBuild") { dependsOn(prepareAssets) }
+}
+
 android {
     // Compose 1.13.0-beta01 要求 compileSdk >= 37.1；Miuix 0.9.5-beta01 的 AAR 元数据进一步要求 37.2
     // （android-37.0/37.1 会被 checkAarMetadata 拒绝）。
@@ -71,7 +102,7 @@ android {
         targetSdk = 37
         // Increment this NAS delivery baseline for each release. Upstream CI's commit
         // counter can be lower than the user's installed version and must not downgrade it.
-        val nasReleaseVersionCode = 32673
+        val nasReleaseVersionCode = 32674
         versionCode = maxOf(
             nasReleaseVersionCode,
             System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 0,
@@ -185,6 +216,12 @@ android {
     }
 
     sourceSets {
+        if (buildLocalWeb) {
+            getByName("main").assets.directories.apply {
+                clear()
+                add(localAssets.get().asFile.absolutePath)
+            }
+        }
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 
