@@ -60,7 +60,8 @@ git diff --check
 .\gradlew.bat :app:assembleAppComicRelease --project-prop ksp.incremental=false --init-script .github/scripts/arm64-only.gradle --max-workers=1 --no-parallel --no-configuration-cache
 ```
 
-- Release 保持 R8 与资源压缩开启、`debuggable=false`、版本名无 `_debug`；正式 APK 文件名必须含 `comic` 产品标记及 `arm64-v8a`，不能交付 unsigned APK。核对包名、签名和版本号后，通过覆盖安装验证原书架、进度与设置保留。沿用仓库外 `D:/DevCache/AndroidSigning/md3-reading` 中的活跃兼容签名，不重新生成身份，不提交或输出私钥、密码。
+- Release 保持 R8 与资源压缩开启、`debuggable=false`、版本名无 `_debug`；正式 APK 文件名必须含 `comic` 产品标记及 `arm64-v8a`，不能交付 unsigned APK。核对包名、签名和版本号后，通过覆盖安装验证原书架、进度与设置保留。沿用本机仓库外的活跃兼容签名（Windows 目录为 `D:/DevCache/AndroidSigning/md3-reading`），不重新生成身份，不提交或输出私钥、密码。
+- macOS 签名和续跑按 [正式版交付：macOS 本机自动签名与续跑](../../../docs/dev/android-release.md#macos-本机自动签名与续跑)。已有授权的本机密码文件时走固定入口；不要以钥匙串查无条目或锁屏单独阻断签名，也不要以未签构建替代覆盖升级验收。
 - 云端通常使用 `Sync verification (upstream)` / `Sync verification (nas)`，绑定候选 SHA 和目标基线。`action_required`、空 Checks 或旧绿色状态不等于本次成功。候选与目标有变化需更新并重验。
 - 没有权限启用 Actions/需要账户操作时，报告准确提示并请求用户处理；本地验证可继续，但不能悄悄降低云端合并门槛。一次有证据的恢复重试后，仍失败则依据新错误诊断，不无限重触发。
 - 构建测试失败须据证据修复再跑，不使用扩大超时掩盖死锁，也不终止无关 Java/模拟器进程。

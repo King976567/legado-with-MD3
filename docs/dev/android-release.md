@@ -48,6 +48,26 @@ $env:ANDROID_HOME = 'C:\Users\11017\AppData\Local\Android\Sdk'
 签名脚本拒绝覆盖已有文件，检查 APK 对齐并验证签名。不要交付 unsigned APK，
 也不要把私钥、密码、签名属性文件或 APK 提交到 Git。
 
+### macOS 本机自动签名与续跑
+
+Mac 沿用本机已验证的历史 PKCS#12 和 `sign-md3-apk.sh`，不使用上面的 Windows 路径。
+如果已配置并授权使用本机交接密码文件，自动任务直接用 `scripts/md3-sign-macos.py` 调用本机签名脚本。
+钥匙串是可选方式，查不到钥匙串项不表示密码错误，也**不是**已配置本机密码文件时的发包阻断。
+只让封装在签名脚本的隐藏提示出现后读取密码文件；使用用户拥有、权限 `0600`、只含一行签名口令的现有文件，
+不将口令输出、复制、放进参数、提交或写入本机进度。下列环境变量代表本机核实后的路径，不包含口令：
+
+```bash
+MD3_ANDROID_BUILD_TOOLS="$build_tools" python3 scripts/md3-sign-macos.py \
+  --signer "$local_signer" --password-file "$local_password_file" \
+  "$verified_unsigned_apk" "$signed_output_apk" "$previous_version_code"
+```
+
+续跑先核对 Git common dir 的 `md3-sync-progress.json`：确认合并提交、未签名产物 SHA-256 和上一交付版本。
+已备妥对应已签 APK 时先校验签名、对齐和安装身份，再从上个验收点续跑，不覆盖、不重建、不加版本号。
+新一轮上游 CI 可继续，但要在隔离工作区构建，以免 Gradle 刷新输出目录覆盖历史正式包；验收后将有唯一版本号的已签名 APK 放入默认交付目录，不覆盖同名文件。
+分别记录签名、覆盖安装、飞书文件和简报的进度；不同版本不得共用验收记录。覆盖安装首启若触发设置迁移，应核对旧键和值及实际界面，不把文件字节变化直接视为数据丢失。
+只有已授权的本机方式都不可用时才报告具体阻断；无法自动签名时仍可使用本机脚本的交互式隐藏提示。
+
 ## 交付验收
 
 先执行与改动相关的构建/测试；正式产物再检查：
