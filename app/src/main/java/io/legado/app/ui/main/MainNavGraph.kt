@@ -44,6 +44,7 @@ import io.legado.app.core.ui.morph.BookCoverMorphAnchors
 import io.legado.app.core.ui.morph.isAnchorVisibleInScreen
 import io.legado.app.core.ui.player.PlayerMorphAppearance
 import io.legado.app.core.ui.player.PlayerMorphHost
+import io.legado.app.domain.model.AiChatReadingContext
 import io.legado.app.domain.model.BookSearchScope
 import io.legado.app.domain.model.PlaybackCapsuleSource
 import io.legado.app.domain.model.PlaybackCapsuleState
@@ -60,7 +61,6 @@ import io.legado.app.ui.about.AboutEffect
 import io.legado.app.ui.about.AboutScreen
 import io.legado.app.ui.about.AboutViewModel
 import io.legado.app.ui.ai.chat.AiChatRouteScreen
-import io.legado.app.ui.ai.chat.AiReadingContext
 import io.legado.app.ui.book.audio.AudioPlayEffect
 import io.legado.app.ui.book.audio.AudioPlayIntent
 import io.legado.app.ui.book.audio.AudioPlayScreenContent
@@ -861,7 +861,7 @@ fun MainActivity.mainEntryProvider(
     entry<MainRouteAiChat> { route ->
         val readingContext = remember(route) {
             route.bookUrl?.takeIf { it.isNotBlank() }?.let { bookUrl ->
-                AiReadingContext(
+                AiChatReadingContext(
                     bookUrl = bookUrl,
                     bookName = route.bookName.orEmpty(),
                     bookAuthor = route.bookAuthor.orEmpty(),
@@ -976,7 +976,7 @@ fun MainActivity.mainEntryProvider(
     ) { route ->
         // A legacy reading intent can carry a book URL or request the last-read book.
         // Resolve it before composing the text reader so it never starts a manga as text.
-        var routeChecked by remember(route) { mutableStateOf(false) }
+        var routeChecked by rememberSaveable(route) { mutableStateOf(false) }
         val isTopRoute = backStack.lastOrNull() == route
         LaunchedEffect(route, isTopRoute) {
             if (!isTopRoute || routeChecked) return@LaunchedEffect
